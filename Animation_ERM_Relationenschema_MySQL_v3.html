@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vom ERM zur Datenbank</title>
+<style>
+:root{--navy:#0b1220;--blue:#4c8dff;--bg:#0f1626;--card:#172034;--line:#2b3a57;--accent:#f5a623;--ok:#2fbf85;--red:#ff7b6b;--txt:#e6ebf5;--mut:#93a1bd;
+--k:#ffd866;--t:#8fd3ff;--c:#ff9ac8;--code:#0a0f1b;--bar:#101a2e}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);font-size:17px;min-height:100vh}
+.hide{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between;padding:6px 14px;background:var(--navy)}
+header h1{font-size:16px;margin:0;font-weight:600}
+
+.phases{display:flex;gap:6px;flex-wrap:wrap}
+.ph{border:0;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;background:#1f2d49;color:#cfd8ea;transition:.25s}
+.ph:hover{background:#2b3c61}
+.ph.on{background:var(--accent);color:#1c2433;font-weight:600}
+.ph.done{background:#1b6e52;color:#fff}
+#bar{position:sticky;bottom:0;z-index:20;background:var(--bar);border-top:2px solid var(--accent);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;box-shadow:0 -4px 14px rgba(0,0,0,.5)}
+#info .st{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+#info h2{margin:0 0 4px;font-size:20px;color:#fff}
+.nav{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.btns{display:flex;gap:8px}
+button.b{border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;transition:.2s;font-size:16px}
+#next{background:var(--blue);color:#fff;min-width:140px}
+#next:hover{background:#6aa0ff}
+#prev{background:#26354f;color:#dfe7f6}
+#prev:disabled{opacity:.35;cursor:default}
+.dots{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+.dots i{width:11px;height:11px;border-radius:50%;background:#34456a;cursor:pointer;transition:.25s}
+.dots i.on{background:var(--accent);transform:scale(1.3)}
+.dots i.past{background:var(--blue)}
+#info{padding:10px 14px 0}
+#info p{margin:0;font-size:17px;line-height:1.5}
+#info .think{font-style:italic;color:#ffd27a;margin-bottom:6px;display:block}
+.rule{margin-top:10px;background:#2a2412;border-left:5px solid var(--accent);padding:8px 12px;border-radius:6px;font-size:15px;font-weight:600;color:#ffe3a3}
+.rule small{display:block;font-weight:700;color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.stage{display:flex;flex-direction:column;gap:12px;padding:12px 14px}
+.pane{scroll-margin-top:84px;background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;box-shadow:0 2px 12px rgba(0,0,0,.35);scroll-margin-top:84px}
+.pane-h{padding:8px 14px;font-weight:600;font-size:15px;color:#bcd2ff;border-bottom:1px solid var(--line);background:#121b2e;border-radius:12px 12px 0 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pane-h span.tag{font-weight:400;font-size:12px;color:var(--mut)}
+.pane-b{padding:12px 14px;position:relative}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[data-vis]:not(.hide){animation:fade .45s ease both}
+#erm{width:100%;height:auto;max-height:300px;display:block}
+#erm text{font-size:13px;fill:#e6ebf5;font-family:inherit}
+#erm text.pk{text-decoration:underline}
+#erm .ent rect{fill:#24407a;stroke:#8fb8ff;stroke-width:2}
+#erm .ent text{font-weight:700;font-size:14px}
+#erm .atr ellipse{fill:#172034;stroke:#6f8fc4;stroke-width:1.5}
+#erm .rel polygon{fill:#3a3115;stroke:#d9a62a;stroke-width:2}
+#erm .rel text{font-size:11px;font-style:italic}
+#erm .rel text.card{font-size:15px;font-weight:700;font-style:normal;fill:#7fb0ff}
+#erm line{stroke:#6a7b9c;stroke-width:1.5}
+#erm g[data-h]{transition:opacity .4s, filter .4s}
+#erm g.dim{opacity:.25}
+#erm g.hl{filter:drop-shadow(0 0 7px var(--accent))}
+#erm g.hl rect,#erm g.hl ellipse,#erm g.hl polygon{stroke:#ffb532;stroke-width:3}
+@keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.pulse{animation:pulse .7s ease;display:inline-block}
+.schema{font-size:19px;line-height:1.5}
+.row{padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:#1b2740;transition:.35s}
+.row.hl{border-color:var(--accent);box-shadow:0 0 0 3px rgba(245,166,35,.35);background:#2a2616}
+.row.dim{opacity:.35}
+.rn{font-weight:700;color:#9cc4ff}
+.par{color:#7d8db0;font-weight:600;margin:0 2px}
+.at{display:inline-block;padding:0 2px}
+.at.pk.on{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#8fd0ff;font-weight:600}
+.at.fk{color:#ffb3a8}
+.at.fk::after{content:" (FS)";font-size:.8em;font-weight:700;color:var(--red)}
+.cm{color:#7d8db0}
+.wait{opacity:0}
+.bd{display:inline-block;background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;line-height:24px;text-align:center;font-size:13px;margin-right:8px;font-weight:700}
+.legend{margin-top:6px;font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 18px}
+.legend .at{font-size:15px}
+.ghost{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--mut);font-size:17px}
+.chip{position:fixed;left:0;top:0;z-index:50;background:var(--accent);color:#1c2433;font-weight:700;font-size:15px;padding:3px 12px;border-radius:16px;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap}
+.tier{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#1b2740;border:1px solid var(--line);border-radius:10px;padding:10px 14px;animation:fade .5s ease both;animation-delay:calc(var(--i)*.5s)}
+.tier b{color:#9cc4ff;min-width:130px}
+.tier .tb{background:var(--blue);color:#fff;padding:3px 12px;border-radius:14px;font-weight:600;font-size:15px}
+.tier .sm{color:var(--mut);font-size:14px}
+.arrow{text-align:center;font-size:22px;color:var(--blue);margin:2px 0;animation:fade .5s ease both;animation-delay:calc(var(--i)*.5s)}
+.note{margin-top:14px;background:#2a2412;border-left:5px solid var(--accent);padding:10px 14px;border-radius:6px;animation:fade .5s ease both;animation-delay:2.2s;font-size:15px;color:#ffe3a3}
+pre.code{margin:0;background:var(--code);border:1px solid #26334f;color:#e8ecf5;border-radius:10px;padding:12px 14px;font-family:Consolas,"Courier New",monospace;font-size:13px;line-height:1.6;overflow:auto}
+pre.code .k{color:var(--k);font-weight:700}.code .t{color:var(--t)}.code .c{color:var(--c)}
+.ln{display:block;opacity:0;animation:fade .35s ease both;animation-delay:calc(var(--i)*.22s);white-space:pre;border-radius:4px}
+.ln.fkl{background:rgba(255,123,107,.22)}
+.blk{margin-bottom:14px;transition:.4s;scroll-margin-top:84px}
+.blk.old{opacity:.55}
+.blk h4{margin:0 0 6px;font-size:15px;color:#bcd2ff}
+.expl{margin:8px 0 0;padding-left:20px;font-size:15px;color:#c3cde2}
+.expl li{margin:2px 0}
+.legend2{font-size:13px;margin:0 0 10px;display:flex;gap:10px;flex-wrap:wrap}
+.legend2 span{padding:2px 10px;border-radius:12px;background:var(--code);font-family:Consolas,monospace;border:1px solid #26334f}
+.legend2 .k{color:var(--k)}.legend2 .t{color:var(--t)}.legend2 .c{color:var(--c)}
+table.ty{width:100%;border-collapse:collapse;font-size:15px}
+table.ty th{text-align:left;font-size:12px;color:var(--mut);padding:4px 6px;border-bottom:2px solid var(--line)}
+table.ty td{padding:6px;border-bottom:1px solid #243250;vertical-align:top}
+table.ty tr.h td{background:#1f3158;font-weight:700;color:#bcd2ff;padding:6px}
+table.ty tr.r{animation:fade .4s ease both;animation-delay:calc(var(--i)*.06s)}
+.tt,.cc{font-family:Consolas,monospace;padding:1px 8px;border-radius:10px;background:var(--code);display:inline-block;margin:1px 2px 1px 0;font-size:13px;border:1px solid #26334f}
+.tt{color:var(--t)}.cc{color:var(--c)}
+td.why{color:var(--mut);font-size:13.5px}
+.tree{font-family:Consolas,monospace;font-size:15px;line-height:1.7}
+.tree div{animation:fade .35s ease both;animation-delay:calc(var(--i)*.07s)}
+.l1{padding-left:6px}.l2{padding-left:22px}.l3{padding-left:38px;font-weight:700;color:#9cc4ff}.l4{padding-left:62px;color:#c3cde2}
+.l4 em{font-style:normal;color:var(--mut);font-size:12.5px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 4px;animation:fade .5s ease both;animation-delay:2.4s}
+.flow span.b{background:var(--blue);color:#fff;padding:6px 12px;border-radius:8px;font-weight:600;font-size:14px}
+.flow span.a{color:var(--blue);font-size:20px}
+code{background:var(--code);padding:1px 6px;border-radius:5px;color:#ffd866}
+</style>
+</head>
+<body>
+<header>
+ <h1>Vom ERM zur Datenbank</h1>
+ <div class="phases" id="phases"></div>
+</header>
+<div id="info"><div class="st" id="cs"></div><h2 id="ct"></h2><span class="think hide" id="cth"></span><p id="cx"></p><div class="rule" id="cr"></div></div>
+
+<main class="stage">
+ <section class="pane">
+  <div class="pane-h"><span id="lh"></span><span class="tag" id="lt"></span></div>
+  <div class="pane-b" id="lb">
+   <div data-vis="0-4"><svg id="erm" viewBox="0 0 760 300" preserveAspectRatio="xMidYMid meet"></svg></div>
+   <div data-vis="5-9" class="schema" id="schemaL"></div>
+  </div>
+ </section>
+ <section class="pane" id="rp">
+  <div class="pane-h"><span id="rh"></span><span class="tag" id="rt"></span></div>
+  <div class="pane-b" id="rb">
+   <div data-vis="0-0"><div class="ghost">Hier entsteht gleich das<br><b>Relationenschema</b> ✏️</div></div>
+   <div data-vis="1-4"><div class="schema" id="schemaR"></div>
+     <div class="legend" data-from="3"><span><span class="at pk on" data-pkfrom="0">Attribut</span> = Primärschlüssel</span><span data-from="4"><span class="at fk">Attribut</span> = Fremdschlüssel (FS)</span></div></div>
+   <div data-vis="5-5" id="vOrder"></div>
+   <div data-vis="6-6" id="vTypes"></div>
+   <div data-vis="7-8" id="vSql"></div>
+   <div data-vis="9-9" id="vDb"></div>
+  </div>
+ </section>
+</main>
+<div id="bar">
+ <div class="dots" id="dots"></div>
+ <div class="btns"><button class="b" id="prev">← Zurück</button><button class="b" id="next">Weiter →</button></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const REL=[
+ {id:'kk',name:'krankenkasse',ord:1,attrs:[
+  {n:'kassenNr',pk:1,from:2,fly:'a-kk-kassenNr'},{n:'name',from:2,fly:'a-kk-name'},{n:'telefon',from:2,fly:'a-kk-telefon'}]},
+ {id:'pat',name:'patient',ord:2,attrs:[
+  {n:'patientNr',pk:1,from:2,fly:'a-pat-patientNr'},{n:'vorname',from:2,fly:'a-pat-vorname'},{n:'nachname',from:2,fly:'a-pat-nachname'},{n:'geburtsdatum',from:2,fly:'a-pat-geburtsdatum'},
+  {n:'kassenNr',fk:1,from:4,fly:'a-kk-kassenNr'}]}
+];
+REL.forEach(r=>{r.from=1;r.fly='e-'+r.id});
+const TYPES={
+ kk:[['kassenNr','INT','PRIMARY KEY','Nummer → ganze Zahl'],['name','VARCHAR(50)','NOT NULL','Text, Pflichtangabe'],['telefon','VARCHAR(20)','','Text (auch + und / möglich), darf leer bleiben']],
+ pat:[['patientNr','INT','AUTO_INCREMENT PRIMARY KEY','wird automatisch hochgezählt'],['vorname','VARCHAR(50)','NOT NULL','Text, Pflichtangabe'],['nachname','VARCHAR(50)','NOT NULL','Text, Pflichtangabe'],['geburtsdatum','DATE','','nur Datum, keine Uhrzeit'],['kassenNr','INT','NOT NULL + FOREIGN KEY','gleicher Typ wie der PK in krankenkasse!']]
+};
+const SQL=[
+ {rel:'kk',title:'1 · krankenkasse',code:`CREATE TABLE krankenkasse (
+  kassenNr  INT          PRIMARY KEY,
+  name      VARCHAR(50)  NOT NULL,
+  telefon   VARCHAR(20)
+);`,expl:['Unterstrichenes Attribut → <b>PRIMARY KEY</b>','Jedes Attribut → Spalte mit Datentyp','Letzte Spalte: kein Komma!']},
+ {rel:'pat',title:'2 · patient',code:`CREATE TABLE patient (
+  patientNr     INT          AUTO_INCREMENT PRIMARY KEY,
+  vorname       VARCHAR(50)  NOT NULL,
+  nachname      VARCHAR(50)  NOT NULL,
+  geburtsdatum  DATE,
+  kassenNr      INT          NOT NULL,
+  FOREIGN KEY (kassenNr) REFERENCES krankenkasse(kassenNr)
+);`,expl:['Mit <b>(FS)</b> markiert → Spalte <b>kassenNr</b> + Zeile <b>FOREIGN KEY</b>','<b>REFERENCES</b> nennt Tabelle und Spalte, auf die verwiesen wird','krankenkasse existiert schon – Reihenfolge stimmt ✔']}
+];
+const STEPS=[
+ {t:'Von der Idee zur Datenbank',x:'Die Arztpraxis möchte ihre Daten verwalten. Auf dem Papier gibt es schon ein ERM. Klicke dich Schritt für Schritt durch und schau zu, wie daraus erst ein Relationenschema und dann echte Tabellen in MySQL werden.',r:'Tipp: Du kannst auch die Pfeiltasten ← → benutzen.'},
+ {t:'Entität → Relation',x:'Jede Entität im ERM wird zu einer Relation, also zu einer späteren Tabelle. Der Name wird übernommen.',r:'Entität → Relation (Tabelle)',erm:['e-kk','e-pat']},
+ {t:'Attribut → Spalte',x:'Die Attribute einer Entität stehen in Klammern hinter dem Namen der Relation. Aus jedem Attribut wird später eine Spalte.',r:'Relation( Attribut1, Attribut2, … )',erm:['a-kk-kassenNr','a-kk-name','a-kk-telefon','a-pat-patientNr','a-pat-vorname','a-pat-nachname','a-pat-geburtsdatum']},
+ {t:'Schlüssel → Primärschlüssel',x:'Das unterstrichene Attribut im ERM ist der Schlüssel. Auch im Relationenschema wird er unterstrichen. Er macht jede Zeile eindeutig.',r:'Unterstrichen = Primärschlüssel (PK)',erm:['a-kk-kassenNr','a-pat-patientNr']},
+ {t:'1:n-Beziehung → Fremdschlüssel',th:'💡 Denkpause vor dem Klick: In welche der beiden Tabellen muss der Verweis?',x:'Eine Krankenkasse versichert viele Patienten, ein Patient hat aber nur eine Kasse. Deshalb bekommt die n-Seite (patient) den Primärschlüssel der 1-Seite als Fremdschlüssel (FS).',r:'PK der 1-Seite wird FS in der n-Seite',erm:['e-kk','e-pat','rel-vers']},
+ {t:'Reihenfolge festlegen',x:'Jetzt setzen wir das Relationenschema in MySQL um. Ein Fremdschlüssel kann nur auf eine Tabelle verweisen, die schon existiert. Deshalb zuerst die Tabelle ohne Fremdschlüssel, dann die, die darauf verweist.',r:'Erst die 1-Seite, dann die n-Seite'},
+ {t:'Datentypen und Constraints wählen',x:'Jede Spalte braucht einen Datentyp (hellblau) und bei Bedarf Constraints (rosa). Ein Fremdschlüssel bekommt immer denselben Datentyp wie der Primärschlüssel, auf den er verweist.',r:'FS-Datentyp = Datentyp des referenzierten PK'},
+ {t:'CREATE TABLE krankenkasse',x:'Aus der Zeile krankenkasse( … ) wird ein CREATE TABLE-Statement. Jede Spalte bekommt Datentyp und Constraints, der unterstrichene Schlüssel wird zum PRIMARY KEY.',r:'Unterstrichen → PRIMARY KEY'},
+ {t:'CREATE TABLE patient',x:'Hier kommt der Fremdschlüssel dazu: eine Spalte kassenNr und die Zeile FOREIGN KEY … REFERENCES. Die Tabelle krankenkasse gibt es schon.',r:'FOREIGN KEY (spalte) REFERENCES tabelle(spalte)'},
+ {t:'Geschafft: Die Datenbank steht',x:'Aus dem ERM wurde über das Relationenschema eine echte Datenbank mit zwei Tabellen. Kontrolle in der Workbench: SHOW TABLES; und DESCRIBE patient;',r:'ERM → Relationenschema → CREATE TABLE → Datenbank'}
+];
+const LAST=STEPS.length-1;
+const PHASES=[{t:'① ERM → Schema',s:1,a:1,b:4},{t:'② Schema → CREATE TABLE',s:5,a:5,b:8},{t:'③ Datenbank',s:9,a:9,b:9}];
+const SQLORD={7:1,8:2};
+
+function buildERM(){
+ const ent=(id,x,y,l)=>`<g id="${id}" data-h class="ent"><rect x="${x-70}" y="${y-24}" width="140" height="48" rx="4"/><text x="${x}" y="${y+5}" text-anchor="middle">${l}</text></g>`;
+ const atr=(id,x,y,l,pk)=>{const rx=Math.max(40,(l.length*7+18)/2);return `<g id="${id}" data-h class="atr"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="18"/><text x="${x}" y="${y+4}" text-anchor="middle" ${pk?'class="pk"':''}>${l}</text></g>`};
+ const A={kk:[['kassenNr',60,45,1],['name',200,45],['telefon',130,258]],
+  pat:[['patientNr',530,45,1],['vorname',690,45],['nachname',530,258],['geburtsdatum',690,258]]};
+ const C={kk:[130,150],pat:[630,150]};
+ let edges='';
+ for(const k in A)A[k].forEach(a=>edges+=`<line x1="${a[1]}" y1="${a[2]}" x2="${C[k][0]}" y2="${C[k][1]}"/>`);
+ let s=`<g id="edges" data-h>${edges}</g>`;
+ s+=`<g id="rel-vers" data-h class="rel"><line x1="200" y1="150" x2="305" y2="150"/><line x1="455" y1="150" x2="560" y2="150"/><polygon points="305,150 380,120 455,150 380,180"/><text x="380" y="154" text-anchor="middle">versichert</text><text class="card" x="240" y="140">1</text><text class="card" x="515" y="140">n</text></g>`;
+ s+=ent('e-kk',130,150,'krankenkasse')+ent('e-pat',630,150,'patient');
+ for(const k in A)A[k].forEach(a=>s+=atr(`a-${k}-${a[0]}`,a[1],a[2],a[0],a[3]));
+ $('#erm').innerHTML=s;
+}
+function buildSchema(el,stat){
+ el.innerHTML=REL.map(r=>{
+  const at=r.attrs.map((a,i)=>`<span class="aw" ${stat?'':`data-from="${a.from}" data-fly="${a.fly}"`}>${i?'<span class="cm">, </span>':''}<span class="at${a.pk?' pk':''}${a.fk?' fk':''}" ${a.pk?`data-pkfrom="${stat?0:(a.pkFrom||3)}"`:''}>${a.n}</span></span>`).join('');
+  return `<div class="row" data-rel="${r.id}" data-ord="${r.ord}" ${stat?'':`data-from="${r.from}" data-fly="${r.fly}"`}>${stat?`<span class="bd" data-from="5">${r.ord}</span>`:''}<span class="rn">${r.name}</span><span class="par">(</span> ${at} <span class="par">)</span></div>`;
+ }).join('');
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function hlSql(l){
+ let h=esc(l);
+ h=h.replace(/\b(CREATE TABLE|FOREIGN KEY|REFERENCES)\b/g,'<span class="k">$1</span>');
+ h=h.replace(/\b(INT|VARCHAR|DATE|BOOLEAN)\b/g,'<span class="t">$1</span>');
+ h=h.replace(/\b(PRIMARY KEY|NOT NULL|AUTO_INCREMENT|DEFAULT FALSE)\b/g,'<span class="c">$1</span>');
+ return h;
+}
+function buildStatic(){
+ $('#vOrder').innerHTML=`
+  <div class="tier" style="--i:0"><b>Ebene 1 · zuerst</b><span class="tb">krankenkasse</span><span class="sm">hat keinen Fremdschlüssel</span></div>
+  <div class="arrow" style="--i:1">▼</div>
+  <div class="tier" style="--i:2"><b>Ebene 2 · dann</b><span class="tb">patient</span><span class="sm">verweist auf krankenkasse</span></div>
+  <div class="note"><b>Warum?</b> Beim Anlegen von <code>patient</code> prüft MySQL die Zeile <code>REFERENCES krankenkasse(kassenNr)</code>. Gibt es <code>krankenkasse</code> noch nicht, kommt eine Fehlermeldung.</div>`;
+ let i=0,rows='';
+ REL.slice().sort((a,b)=>a.ord-b.ord).forEach(r=>{
+  rows+=`<tr class="h r" style="--i:${i++}"><td colspan="4">${r.name}</td></tr>`;
+  TYPES[r.id].forEach(t=>{rows+=`<tr class="r" style="--i:${i++}"><td>${t[0]}</td><td><span class="tt">${t[1]}</span></td><td>${t[2]?t[2].split(' + ').map(c=>`<span class="cc">${c}</span>`).join(''):'–'}</td><td class="why">${t[3]}</td></tr>`});
+ });
+ $('#vTypes').innerHTML=`<table class="ty"><tr><th>Attribut</th><th>Datentyp</th><th>Constraints</th><th>Warum?</th></tr>${rows}</table>`;
+ $('#vSql').innerHTML=`<div class="legend2"><span class="k">Befehle</span><span class="t">Datentypen</span><span class="c">Constraints</span></div>`+SQL.map((b,i)=>{
+  const lines=b.code.split('\n').map((l,j)=>`<span class="ln${/FOREIGN KEY/.test(l)?' fkl':''}" style="--i:${j}">${hlSql(l)}</span>`).join('');
+  return `<div class="blk" data-vis="${7+i}-8" data-blk="${7+i}"><h4>${b.title}</h4><pre class="code">${lines}</pre><ul class="expl">${b.expl.map(e=>`<li>${e}</li>`).join('')}</ul></div>`;
+ }).join('');
+ let tr='',j=0;
+ tr+=`<div class="l1" style="--i:${j++}">▾ 🗄 <b>praxis</b></div><div class="l2" style="--i:${j++}">▾ Tables</div>`;
+ REL.forEach(r=>{tr+=`<div class="l3" style="--i:${j++}">▦ ${r.name}</div>`;
+  TYPES[r.id].forEach((t,k)=>{const pk=r.attrs[k].pk,fk=r.attrs[k].fk;tr+=`<div class="l4" style="--i:${j++}">${pk?'🔑':fk?'🔗':'◇'} ${t[0]} <em>${t[1]}</em></div>`})});
+ $('#vDb').innerHTML=`<div class="tree">${tr}</div><div class="flow"><span class="b">ERM</span><span class="a">→</span><span class="b">Relationenschema</span><span class="a">→</span><span class="b">CREATE TABLE</span><span class="a">→</span><span class="b">Datenbank</span></div><div class="legend" style="margin-top:8px"><span>🔑 Primärschlüssel</span><span>🔗 Fremdschlüssel</span><span>◇ normale Spalte</span></div>`;
+}
+
+/* ---------- Animation ---------- */
+let step=0,flights=[];
+function pulse(el){el.classList.remove('pulse');void el.offsetWidth;el.classList.add('pulse')}
+function clearFlights(){flights.forEach(a=>{try{a.cancel()}catch(e){}});flights=[];$$('.chip').forEach(c=>c.remove());$$('.wait').forEach(e=>e.classList.remove('wait'))}
+function fly(items){
+ items.forEach((it,i)=>{
+  const s=it.src&&it.src.getBoundingClientRect(),d=it.dst.getBoundingClientRect();
+  if(!s||!s.width||!d.width){it.wrap.classList.remove('wait');return}
+  const chip=document.createElement('div');chip.className='chip';chip.textContent=it.dst.textContent.trim();document.body.appendChild(chip);
+  const c=chip.getBoundingClientRect();
+  const f=(r,sc)=>`translate(${r.left+r.width/2-c.width/2}px,${r.top+r.height/2-c.height/2}px) scale(${sc})`;
+  const an=chip.animate([{transform:f(s,1)},{transform:f(s,1.15),offset:.3},{transform:f(d,1)}],{duration:900,delay:i*90,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'});
+  flights.push(an);
+  an.onfinish=()=>{chip.remove();it.wrap.classList.remove('wait');pulse(it.dst)};
+ });
+}
+function render(n,animate){
+ clearFlights();step=n;
+ $$('[data-vis]').forEach(el=>{const[a,b]=el.dataset.vis.split('-').map(Number);el.classList.toggle('hide',!(n>=a&&n<=b))});
+ $$('.blk').forEach(b=>b.classList.toggle('old',n>+b.dataset.blk));
+ const pending=[];
+ $$('[data-from]').forEach(el=>{
+  const f=+el.dataset.from,on=n>=f;el.classList.toggle('hide',!on);
+  if(on&&f===n&&animate){if(el.dataset.fly){el.classList.add('wait');pending.push(el)}else pulse(el)}
+ });
+ $$('.at.pk').forEach(el=>{const f=+el.dataset.pkfrom,on=n>=f;el.classList.toggle('on',on);if(on&&f===n&&animate&&f>0)pulse(el)});
+ const hl=STEPS[n].erm||null;
+ $$('#erm [data-h]').forEach(g=>{const on=hl&&hl.includes(g.id);g.classList.toggle('hl',!!on);g.classList.toggle('dim',!!hl&&!on)});
+ const cur=n>=7&&n<=8;
+ $$('#schemaL .row').forEach(r=>{r.classList.toggle('hl',cur&&+r.dataset.ord===SQLORD[n]);r.classList.toggle('dim',cur&&+r.dataset.ord!==SQLORD[n])});
+ /* Texte */
+ const S=STEPS[n];
+ $('#cs').textContent=n===0?'Start':`Schritt ${n} von ${LAST}`;
+ $('#ct').textContent=S.t;$('#cx').textContent=S.x;
+ $('#cr').innerHTML=`<small>${n===0?'Hinweis':'Merke'}</small>${S.r}`;
+ const th=$('#cth');th.classList.toggle('hide',!S.th);th.textContent=S.th||'';
+ $('#lh').textContent=n<=4?'ERM (Entity-Relationship-Modell)':'Relationenschema';
+ $('#lt').textContent=n<=4?'Ausgangspunkt':'Vorlage für CREATE TABLE';
+ $('#rh').textContent=n<=4?'Relationenschema':n===5?'Reihenfolge der Tabellen':n===6?'Datentypen & Constraints':n<=8?'MySQL Workbench · SQL-Editor':'Datenbank „praxis“';
+ $('#rt').textContent=n<=4?(n===0?'noch leer':'entsteht Schritt für Schritt'):n<=6?'Planung':n<=8?'Ergebnis':'Kontrolle im Navigator';
+ $('#prev').disabled=n===0;
+ $('#next').textContent=n===LAST?'↺ Von vorn':n===0?'Los geht’s →':'Weiter →';
+ $$('#dots i').forEach((d,i)=>{d.classList.toggle('on',i===n);d.classList.toggle('past',i<n)});
+ $$('#phases .ph').forEach((p,i)=>{const P=PHASES[i];p.classList.toggle('on',n>=P.a&&n<=P.b);p.classList.toggle('done',n>P.b)});
+ if(pending.length)requestAnimationFrame(()=>fly(pending.map(el=>({wrap:el,src:document.getElementById(el.dataset.fly),dst:el.querySelector('.at')||el.querySelector('.rn')||el}))));
+ if(window.__sc)setTimeout(()=>{const t=n>=7&&n<=8?document.querySelector(`.blk[data-blk="${n}"]`):null;if(t)t.scrollIntoView({behavior:'smooth',block:'nearest'});else window.scrollTo({top:0,behavior:'smooth'})},60);
+}
+function go(n){n=Math.max(0,Math.min(LAST,n));window.__sc=true;render(n,n===step+1)}
+
+/* ---------- Start ---------- */
+buildERM();buildSchema($('#schemaR'),false);buildSchema($('#schemaL'),true);buildStatic();
+$('#phases').innerHTML=PHASES.map((p,i)=>`<button class="ph" data-s="${p.s}">${p.t}</button>`).join('');
+$('#dots').innerHTML=STEPS.map((s,i)=>`<i data-s="${i}" title="${s.t}"></i>`).join('');
+$$('#phases .ph,#dots i').forEach(b=>b.onclick=()=>go(+b.dataset.s));
+$('#next').onclick=()=>step===LAST?go(0):go(step+1);
+$('#prev').onclick=()=>go(step-1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();$('#next').click()}else if(e.key==='ArrowLeft')go(step-1)});
+render(0,false);
+</script>
+</body>
+</html>
